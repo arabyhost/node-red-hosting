@@ -84,7 +84,7 @@ def run(name, settings, start, expected, live=False):
                       {"id": post, "type": "http request", "z": tab["id"], "name": "", "method": "POST", "ret": "txt", "url": HERE + "/collect",
                        "x": 0, "y": 0, "wires": [[]]}]
             for other in nodes:
-                for output in other["wires"]:
+                for output in other.get("wires", []):
                     if node["id"] in output:
                         output.append(wrap)
     results.clear(), asked.clear()
