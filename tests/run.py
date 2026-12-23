@@ -88,6 +88,7 @@ def run(name, settings, start, expected, live=False):
                     if node["id"] in output:
                         output.append(wrap)
     results.clear(), asked.clear()
+    call("/flows", [])       # so that no secret of the test before is left
     call("/flows", nodes)
     time.sleep(1)
     call("/inject/" + button)
