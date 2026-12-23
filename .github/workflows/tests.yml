@@ -1,0 +1,19 @@
+name: Tests
+on:
+  push:
+  pull_request:
+  schedule: [{cron: "23 4 * * 1"}]
+permissions: {contents: read}
+jobs:
+  node-red:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: {version: ["4.1", "5.0"]}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 build.py && git diff --exit-code flows
+      - run: docker run -d --name red --network host nodered/node-red:${{ matrix.version }}
+      - run: timeout 300 python3 tests/run.py
+      - if: failure()
+        run: docker logs --tail 60 red

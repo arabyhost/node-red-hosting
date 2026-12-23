@@ -1,0 +1,249 @@
+[
+    {
+        "id": "55db8a33f4caee7c",
+        "type": "tab",
+        "label": "Hosting account",
+        "disabled": false,
+        "info": "Double-click this tab and fill CPANEL_HOST, CPANEL_USER and CPANEL_TOKEN (cPanel, Security, Manage API Tokens).",
+        "env": [
+            {
+                "name": "CPANEL_HOST",
+                "value": "server.example.com",
+                "type": "str"
+            },
+            {
+                "name": "CPANEL_USER",
+                "value": "",
+                "type": "str"
+            },
+            {
+                "name": "CPANEL_TOKEN",
+                "value": "",
+                "type": "cred"
+            },
+            {
+                "name": "WARN_PERCENT",
+                "value": "80",
+                "type": "num"
+            },
+            {
+                "name": "SSL_DAYS",
+                "value": "10",
+                "type": "num"
+            }
+        ]
+    },
+    {
+        "id": "91174b650a57f77f",
+        "type": "comment",
+        "z": "55db8a33f4caee7c",
+        "name": "1. Double-click the tab: server, cPanel username and API token",
+        "info": "",
+        "x": 260,
+        "y": 60,
+        "wires": []
+    },
+    {
+        "id": "0a1e08cfd94ab41a",
+        "type": "comment",
+        "z": "55db8a33f4caee7c",
+        "name": "2. Connect the last node to your own mail, chat or phone alert",
+        "info": "",
+        "x": 260,
+        "y": 100,
+        "wires": []
+    },
+    {
+        "id": "78b98139cc518399",
+        "type": "inject",
+        "z": "55db8a33f4caee7c",
+        "name": "Every hour",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "3600",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 130,
+        "y": 180,
+        "wires": [
+            [
+                "746bb7b6f239d240"
+            ]
+        ]
+    },
+    {
+        "id": "746bb7b6f239d240",
+        "type": "function",
+        "z": "55db8a33f4caee7c",
+        "name": "Four questions",
+        "func": "const host = env.get('CPANEL_HOST'), user = env.get('CPANEL_USER'), token = env.get('CPANEL_TOKEN');\nif (!token || !user || host === 'server.example.com') {\n    node.error('Double-click the tab and fill CPANEL_HOST, CPANEL_USER and CPANEL_TOKEN', msg);\n    return null;\n}\nconst questions = {\n    usage: 'ResourceUsage/get_usages',\n    files: 'Quota/get_quota_info',\n    mailboxes: 'Email/list_pops_with_disk',\n    certificates: 'SSL/installed_hosts'\n};\nObject.keys(questions).forEach((name, index) => node.send({\n    url: 'https://' + host + ':2083/execute/' + questions[name],\n    headers: { Authorization: 'cpanel ' + user + ':' + token },\n    parts: { id: msg._msgid, index: index, count: 4, type: 'object', key: name }\n}));\nreturn null;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 310,
+        "y": 180,
+        "wires": [
+            [
+                "98f934a8d7cf7070"
+            ]
+        ]
+    },
+    {
+        "id": "98f934a8d7cf7070",
+        "type": "http request",
+        "z": "55db8a33f4caee7c",
+        "name": "cPanel",
+        "method": "GET",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 480,
+        "y": 180,
+        "wires": [
+            [
+                "89e52f04e1158c90"
+            ]
+        ]
+    },
+    {
+        "id": "89e52f04e1158c90",
+        "type": "function",
+        "z": "55db8a33f4caee7c",
+        "name": "Keep the answer",
+        "func": "// cPanel answers 200 with status 0 when a plan does not have the feature.\nconst answer = msg.payload;\nif (msg.statusCode === 200 && answer && answer.status === 1) {\n    msg.payload = { data: answer.data };\n} else if (msg.statusCode === 401 || msg.statusCode === 403) {\n    msg.payload = { error: 'cPanel did not accept the username or the API token' };\n} else {\n    msg.payload = { error: (answer && answer.errors && answer.errors[0]) || 'no answer (' + msg.statusCode + ')' };\n}\ndelete msg.headers;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 650,
+        "y": 180,
+        "wires": [
+            [
+                "89c1b1cbd8a7e49a"
+            ]
+        ]
+    },
+    {
+        "id": "89c1b1cbd8a7e49a",
+        "type": "join",
+        "z": "55db8a33f4caee7c",
+        "name": "All four",
+        "mode": "auto",
+        "build": "object",
+        "property": "payload",
+        "propertyType": "msg",
+        "key": "topic",
+        "joiner": "\\n",
+        "joinerType": "str",
+        "useparts": false,
+        "accumulate": false,
+        "timeout": "",
+        "count": "",
+        "reduceRight": false,
+        "reduceExp": "",
+        "reduceInit": "",
+        "reduceInitType": "",
+        "reduceFixup": "",
+        "x": 310,
+        "y": 260,
+        "wires": [
+            [
+                "dadce2f4447f10c5"
+            ]
+        ]
+    },
+    {
+        "id": "dadce2f4447f10c5",
+        "type": "function",
+        "z": "55db8a33f4caee7c",
+        "name": "Anything to look at?",
+        "func": "const warn = Number(env.get('WARN_PERCENT')) || 80, days = Number(env.get('SSL_DAYS')) || 10;\nconst account = msg.payload, problems = [], figures = {};\nconst refused = Object.keys(account).filter(name => account[name].error);\n\nfunction share(name, used, limit) {\n    used = Number(used); limit = Number(limit);\n    if (!(limit > 0)) return;                       // no limit, so no share\n    const percent = Math.round(used / limit * 100);\n    figures[name] = percent + '%';\n    if (percent >= warn) problems.push(name + ' is at ' + percent + '%');\n}\nfunction data(name) { return account[name].data || []; }\n\nfor (const item of data('usage')) {\n    if (item.id === 'disk_usage') share('Disk space', item.usage, item.maximum);\n    if (item.id === 'bandwidth') share('Bandwidth of the month', item.usage, item.maximum);\n}\nshare('Number of files', data('files').inodes_used, data('files').inode_limit);\nfor (const box of data('mailboxes')) share('Mailbox ' + box.email, box._diskused, box._diskquota);\nfor (const site of data('certificates')) {\n    const left = Math.floor((site.certificate.not_after - Date.now() / 1000) / 86400);\n    if (left < days) problems.push('The certificate of ' + site.servername + (left < 0 ? ' has ended' : ' ends in ' + left + ' days'));\n}\nif (refused.length === 4) {\n    problems.length = 0;\n    problems.push(account[refused[0]].error);\n}\n\nnode.status({ fill: problems.length ? 'red' : 'green', shape: 'dot', text: problems.length ? problems.length + ' to look at' : 'all good' });\nmsg = { title: 'Hosting ' + env.get('CPANEL_USER'), problems: problems, figures: figures };\nmsg.payload = problems.length ? problems.join('\\n') : 'All good';\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 500,
+        "y": 260,
+        "wires": [
+            [
+                "859f9e9e81237b3d",
+                "609f560905c6c2b8"
+            ]
+        ]
+    },
+    {
+        "id": "859f9e9e81237b3d",
+        "type": "rbe",
+        "z": "55db8a33f4caee7c",
+        "name": "Only when it changes",
+        "func": "rbe",
+        "gap": "",
+        "start": "",
+        "inout": "out",
+        "septopics": false,
+        "property": "payload",
+        "topi": "topic",
+        "x": 720,
+        "y": 260,
+        "wires": [
+            [
+                "0818bb77679df686"
+            ]
+        ]
+    },
+    {
+        "id": "0818bb77679df686",
+        "type": "debug",
+        "z": "55db8a33f4caee7c",
+        "name": "Alert",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 910,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "609f560905c6c2b8",
+        "type": "debug",
+        "z": "55db8a33f4caee7c",
+        "name": "Figures",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "figures",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 700,
+        "y": 320,
+        "wires": []
+    }
+]

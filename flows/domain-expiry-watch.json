@@ -1,0 +1,224 @@
+[
+    {
+        "id": "3368867612c0b039",
+        "type": "tab",
+        "label": "Domain expiry",
+        "disabled": false,
+        "info": "Put your domains in the first node, one in a line. DAYS is how early you want to know.",
+        "env": [
+            {
+                "name": "DAYS",
+                "value": "30",
+                "type": "num"
+            }
+        ]
+    },
+    {
+        "id": "b5fe1026c34fc54f",
+        "type": "comment",
+        "z": "3368867612c0b039",
+        "name": "Your domains are in the first node. DAYS in the tab is how early you want to know",
+        "info": "",
+        "x": 320,
+        "y": 60,
+        "wires": []
+    },
+    {
+        "id": "7d17b35b7bd74e5b",
+        "type": "inject",
+        "z": "3368867612c0b039",
+        "name": "Every morning",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "00 08 * * *",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "example.com\nnodered.org",
+        "payloadType": "str",
+        "x": 130,
+        "y": 140,
+        "wires": [
+            [
+                "e3a08e307771df7a"
+            ]
+        ]
+    },
+    {
+        "id": "e3a08e307771df7a",
+        "type": "function",
+        "z": "3368867612c0b039",
+        "name": "One by one",
+        "func": "// One domain in a line, without www: example.com\nconst names = Array.from(new Set(String(msg.payload).toLowerCase().split(/[\\s,;]+/)\n    .map(name => name.replace(/^https?:\\/\\//, '').replace(/^www\\./, '').replace(/\\/.*$/, '')).filter(name => name.includes('.'))));\n\nnames.forEach((name, index) => node.send({\n    domain: name,\n    url: 'https://rdap.org/domain/' + encodeURIComponent(name),\n    headers: { Accept: 'application/rdap+json' },\n    parts: { id: msg._msgid, index: index, count: names.length, type: 'array' }\n}));\nreturn null;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 310,
+        "y": 140,
+        "wires": [
+            [
+                "ab3b16c20294a27d"
+            ]
+        ]
+    },
+    {
+        "id": "ab3b16c20294a27d",
+        "type": "delay",
+        "z": "3368867612c0b039",
+        "name": "One a second",
+        "pauseType": "rate",
+        "timeout": "5",
+        "timeoutUnits": "seconds",
+        "rate": "1",
+        "nbRateUnits": "1",
+        "rateUnits": "second",
+        "randomFirst": "1",
+        "randomLast": "5",
+        "randomUnits": "seconds",
+        "drop": false,
+        "allowrate": false,
+        "outputs": 1,
+        "x": 490,
+        "y": 140,
+        "wires": [
+            [
+                "6a25fc50ae138f28"
+            ]
+        ]
+    },
+    {
+        "id": "6a25fc50ae138f28",
+        "type": "http request",
+        "z": "3368867612c0b039",
+        "name": "Ask the registry",
+        "method": "GET",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 680,
+        "y": 140,
+        "wires": [
+            [
+                "30dc776ee27f75b1"
+            ]
+        ]
+    },
+    {
+        "id": "30dc776ee27f75b1",
+        "type": "function",
+        "z": "3368867612c0b039",
+        "name": "When does it end?",
+        "func": "let answer = msg.payload;\nif (typeof answer === 'string') {\n    try { answer = JSON.parse(answer); } catch (error) { answer = null; }\n}\nconst found = { domain: msg.domain };\n\nif (msg.statusCode === 404) {\n    found.problem = 'not registered, or its extension does not publish this data';\n} else if (msg.statusCode !== 200 || !answer || !Array.isArray(answer.events)) {\n    found.problem = 'no answer (' + msg.statusCode + ')';\n} else {\n    const end = answer.events.find(event => event.eventAction === 'expiration');\n    const registrar = (answer.entities || []).find(entity => (entity.roles || []).includes('registrar'));\n    const name = registrar && registrar.vcardArray && registrar.vcardArray[1].find(line => line[0] === 'fn');\n    found.registrar = name ? name[3] : null;\n    found.status = answer.status || [];\n    if (end) {\n        found.ends = end.eventDate.slice(0, 10);\n        found.days = Math.floor((new Date(end.eventDate) - Date.now()) / 86400000);\n        if (found.days < 0) {\n            found.problem = 'ended ' + -found.days + ' days ago';\n        } else if (found.days <= (Number(env.get('DAYS')) || 30)) {\n            found.problem = 'ends in ' + found.days + ' days';\n        }\n    } else {\n        found.problem = 'the registry does not say when it ends';\n    }\n    const held = found.status.find(status => /hold|redemption|pending delete/i.test(status));\n    if (held) found.problem = (found.problem ? found.problem + ', ' : '') + 'status: ' + held;\n}\nmsg.payload = found;\ndelete msg.headers;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 320,
+        "y": 220,
+        "wires": [
+            [
+                "bd56ecd222c80ec8"
+            ]
+        ]
+    },
+    {
+        "id": "bd56ecd222c80ec8",
+        "type": "join",
+        "z": "3368867612c0b039",
+        "name": "All together",
+        "mode": "auto",
+        "build": "object",
+        "property": "payload",
+        "propertyType": "msg",
+        "key": "topic",
+        "joiner": "\\n",
+        "joinerType": "str",
+        "useparts": false,
+        "accumulate": false,
+        "timeout": "",
+        "count": "",
+        "reduceRight": false,
+        "reduceExp": "",
+        "reduceInit": "",
+        "reduceInitType": "",
+        "reduceFixup": "",
+        "x": 500,
+        "y": 220,
+        "wires": [
+            [
+                "a9f063d2ece5c6f5"
+            ]
+        ]
+    },
+    {
+        "id": "a9f063d2ece5c6f5",
+        "type": "function",
+        "z": "3368867612c0b039",
+        "name": "Which ones soon?",
+        "func": "const all = msg.payload.slice().sort((a, b) => (a.days ?? 1e9) - (b.days ?? 1e9));\nconst problems = all.filter(domain => domain.problem);\nnode.status({ fill: problems.length ? 'red' : 'green', shape: 'dot', text: problems.length ? problems.length + ' to look at' : all.length + ' domains, all good' });\nreturn {\n    title: 'Domains', domains: all, problems: problems,\n    payload: problems.length ? problems.map(domain => domain.domain + ' ' + domain.problem).join('\\n') : 'All good'\n};",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 690,
+        "y": 220,
+        "wires": [
+            [
+                "a06d92f487a5dadb",
+                "6d5d3e6c027bd1cf"
+            ]
+        ]
+    },
+    {
+        "id": "a06d92f487a5dadb",
+        "type": "debug",
+        "z": "3368867612c0b039",
+        "name": "Result",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 880,
+        "y": 200,
+        "wires": []
+    },
+    {
+        "id": "6d5d3e6c027bd1cf",
+        "type": "debug",
+        "z": "3368867612c0b039",
+        "name": "Every domain",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "domains",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 900,
+        "y": 240,
+        "wires": []
+    }
+]
